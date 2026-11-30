@@ -125,83 +125,85 @@ public static class Loader
         // -- FIXES --
 
         // Reassign Shaders
-
-        // Assign materials to use base game shaders instead of the copies that get packed with the bundle
-        // This fixes lightmaps not showing up
-        var fixedMaterials = new HashSet<Material>();
-        void FixMaterial(Material material)
-        {
-            try {
-                if(material.shader.name == "Dark Machine/SHDR_Base")
-                {
-                    material.shader = ShdrBase;
-                } else if(material.shader.name == "Dark Machine/SHDR_Glass")
-                {
-                    material.shader = ShdrGlass;
-                } else if(material.shader.name == "Dark Machine/SHDR_SoftEffect")
-                {
-                    material.shader = ShdrSoftEffect;
-                }
-            } catch(Exception e)
+        if(info.Fixes.FixShaders) {
+            // Assign materials to use base game shaders instead of the copies that get packed with the bundle
+            // This fixes lightmaps not showing up
+            var fixedMaterials = new HashSet<Material>();
+            void FixMaterial(Material material)
             {
-                Plugin.Log.LogError(e);
+                try {
+                    if(material.shader.name == "Dark Machine/SHDR_Base")
+                    {
+                        material.shader = ShdrBase;
+                    } else if(material.shader.name == "Dark Machine/SHDR_Glass")
+                    {
+                        material.shader = ShdrGlass;
+                    } else if(material.shader.name == "Dark Machine/SHDR_SoftEffect")
+                    {
+                        material.shader = ShdrSoftEffect;
+                    }
+                } catch(Exception e)
+                {
+                    Plugin.Log.LogError(e);
+                }
+                fixedMaterials.Add(material);
             }
-            fixedMaterials.Add(material);
-        }
-        foreach(var material in bundle.LoadAllAssets<Material>())
-        {
-            FixMaterial(material);
-        }
-        // For some reason, LoadAllAssets does not return materials from the base game that were packed into the bundle.
-        // We fix these by iterating through the bundle's level assets.
-        foreach(var level in db.levelAssets)
-        {
-            foreach(var material in level.level.GetComponentsInChildren<MeshRenderer>().SelectMany(x => x.sharedMaterials))
+            foreach(var material in bundle.LoadAllAssets<Material>())
             {
-                if(fixedMaterials.Contains(material))
-                {
-                    continue;
-                }
-
                 FixMaterial(material);
+            }
+            // For some reason, LoadAllAssets does not return materials from the base game that were packed into the bundle.
+            // We fix these by iterating through the bundle's level assets.
+            foreach(var level in db.levelAssets)
+            {
+                foreach(var material in level.level.GetComponentsInChildren<MeshRenderer>().SelectMany(x => x.sharedMaterials))
+                {
+                    if(fixedMaterials.Contains(material))
+                    {
+                        continue;
+                    }
+
+                    FixMaterial(material);
+                }
             }
         }
 
         // Reassign Spawn Table Entries
-
-        GameObject ReassignPrefab(GameObject prefab)
-        {
-            var newPrefab = CL_AssetManager.baseDatabase.entityPrefabs.First(x => x.name == prefab.name);
-            if(newPrefab == null)
+        if(info.Fixes.FixSpawnTables) {
+            GameObject ReassignPrefab(GameObject prefab)
             {
-                newPrefab = CL_AssetManager.baseDatabase.denizenPrefabs.First(x => x.name == prefab.name);
-            }
-            if(newPrefab == null)
-            {
-                return prefab;
-            }
-            return newPrefab;
-        }
-
-        var fixedSpawnTables = new HashSet<SpawnTable>();
-        void FixSpawnTable(SpawnTable table)
-        {
-            foreach(var entry in table.spawnList)
-            {
-                entry.prefabs = entry.prefabs.Select(ReassignPrefab).ToList();
-            }
-
-            fixedSpawnTables.Add(table);
-        }
-
-        foreach(var level in db.levelAssets)
-        {
-            foreach(var triggerSpawner in level.level.GetComponentsInChildren<UT_TriggerSpawner>())
-            {
-                var table = triggerSpawner.spawnTable;
-                if(!fixedSpawnTables.Contains(table))
+                var newPrefab = CL_AssetManager.baseDatabase.entityPrefabs.First(x => x.name == prefab.name);
+                if(newPrefab == null)
                 {
-                    FixSpawnTable(table);
+                    newPrefab = CL_AssetManager.baseDatabase.denizenPrefabs.First(x => x.name == prefab.name);
+                }
+                if(newPrefab == null)
+                {
+                    return prefab;
+                }
+                return newPrefab;
+            }
+
+            var fixedSpawnTables = new HashSet<SpawnTable>();
+            void FixSpawnTable(SpawnTable table)
+            {
+                foreach(var entry in table.spawnList)
+                {
+                    entry.prefabs = entry.prefabs.Select(ReassignPrefab).ToList();
+                }
+
+                fixedSpawnTables.Add(table);
+            }
+
+            foreach(var level in db.levelAssets)
+            {
+                foreach(var triggerSpawner in level.level.GetComponentsInChildren<UT_TriggerSpawner>())
+                {
+                    var table = triggerSpawner.spawnTable;
+                    if(!fixedSpawnTables.Contains(table))
+                    {
+                        FixSpawnTable(table);
+                    }
                 }
             }
         }
@@ -219,9 +221,16 @@ public sealed partial class BundleInfo
 {
     public string FileName {get; set;} = "";
     public string DatabaseAssetName {get; set;} = "Database";
+    public FixesInfo Fixes {get; set;} = new();
 }
 [Serializable]
 public sealed partial class GamemodeInfo
 {
     public string Id {get; set;} = "";
+}
+[Serializable]
+public sealed partial class FixesInfo
+{
+    public bool FixShaders {get; set;} = true;
+    public bool FixSpawnTables {get; set;} = true;
 }
