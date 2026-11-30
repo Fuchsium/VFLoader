@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>netstandard2.1</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Krafs.Publicizer" Version="2.3.0">
+		  <PrivateAssets>all</PrivateAssets>
+		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+
+        <Publicize Include="Assembly-CSharp" />
+
+        <Reference Include="$(WhiteKnuckleDir)/White Knuckle_Data/Managed/Unity*.dll" Private="false" />
+        <Reference Include="$(WhiteKnuckleDir)/White Knuckle_Data/Managed/Assembly-CSharp.dll" Private="false" />
+        <Reference Include="$(WhiteKnuckleDir)/White Knuckle_Data/Managed/ALINE.dll" Private="false" />
+        <Reference Include="$(WhiteKnuckleDir)/White Knuckle_Data/Managed/Newtonsoft.Json.dll" Private="false" />
+
+        <Reference Include="$(BepInExDir)/core/BepInEx.dll" Private="false" />
+        <Reference Include="$(BepInExDir)/core/0Harmony.dll" Private="false" />
+    </ItemGroup>
+</Project>
