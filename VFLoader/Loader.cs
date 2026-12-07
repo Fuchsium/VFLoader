@@ -1,7 +1,10 @@
 using System.Collections;
 using System.Text;
 using Newtonsoft.Json;
+using Unity.VisualScripting;
 using UnityEngine;
+using UnityEngine.SocialPlatforms;
+using static CL_LocalizationManager;
 
 namespace VFLoader;
 
@@ -12,14 +15,19 @@ public static class Loader
     public static int BundlesLoaded = 0;
     public static int BundlesFailed = 0;
     public static int TotalBundles = 0;
-    public static bool FinishedLoading => BundlesLoaded + BundlesFailed >= TotalBundles;
+    public static bool IsFinishedLoading => BundlesLoaded + BundlesFailed >= TotalBundles;
 
     private static Shader ShdrBase;
+    private static Shader ShdrBaseInventory;
+    private static Shader ShdrBaseInventoryOutline;
     private static Shader ShdrGlass;
     private static Shader ShdrSoftEffect;
 
     private static readonly List<AssetBundle> _loadedBundles = [];
     private static readonly List<WKAssetDatabase> _databases = [];
+
+    public static IReadOnlyList<AssetBundle> LoadedBundles => _loadedBundles;
+    public static event Action FinishedLoading;
 
     public static void LoadAll()
     {
@@ -27,6 +35,8 @@ public static class Loader
 
         HasStarted = true;
         ShdrBase = Shader.Find("Dark Machine/SHDR_Base");
+        ShdrBaseInventory = Shader.Find("Dark Machine/SHDR_Base_Inventory");
+        ShdrBaseInventoryOutline = Shader.Find("Dark Machine/SHDR_Base_Inventory_Outline");
         ShdrGlass = Shader.Find("Dark Machine/SHDR_Glass");
         ShdrSoftEffect = Shader.Find("Dark Machine/SHDR_SoftEffect");
 
@@ -84,9 +94,14 @@ public static class Loader
             Plugin.Log.LogInfo($" - Bundle: {bundle.FileName} with DB: {bundle.DatabaseAssetName}");
             obj.StartCoroutine(LoadBundleAsync(bundle, cwd));
         }
-        foreach(var gamemode in info.Gamemodes)
+        foreach (var gamemode in info.Gamemodes)
         {
             Plugin.Log.LogInfo($" - Gamemode: {gamemode.Id}");
+        }
+        foreach(var localization in info.Localizations)
+        {
+            Plugin.Log.LogInfo($" - Localization: {localization.FolderName}");
+            LocalizationLoader.AddLocalization(Path.Combine(cwd, localization.FolderName));
         }
 
         LoadedContent.Add(info);
@@ -131,10 +146,17 @@ public static class Loader
             var fixedMaterials = new HashSet<Material>();
             void FixMaterial(Material material)
             {
+                Plugin.Log.LogInfo($"Fixing material: {material.name}, shader: {material.shader.name}");
                 try {
                     if(material.shader.name == "Dark Machine/SHDR_Base")
                     {
                         material.shader = ShdrBase;
+                    } else if(material.shader.name == "Dark Machine/SHDR_Base_Inventory")
+                    {
+                        material.shader = ShdrBaseInventory;
+                    } else if(material.shader.name == "Dark Machine/SHDR_Base_Inventory_Outline")
+                    {
+                        material.shader = ShdrBaseInventoryOutline;
                     } else if(material.shader.name == "Dark Machine/SHDR_Glass")
                     {
                         material.shader = ShdrGlass;
@@ -153,12 +175,12 @@ public static class Loader
                 FixMaterial(material);
             }
             // For some reason, LoadAllAssets does not return materials from the base game that were packed into the bundle.
-            // We fix these by iterating through the bundle's level assets.
-            foreach(var level in db.levelAssets)
+            // We fix these by iterating through the bundle's level and item assets.
+            foreach (var level in db.levelAssets)
             {
-                foreach(var material in level.level.GetComponentsInChildren<MeshRenderer>().SelectMany(x => x.sharedMaterials))
+                foreach (var material in level.level.GetComponentsInChildren<MeshRenderer>().SelectMany(x => x.sharedMaterials))
                 {
-                    if(fixedMaterials.Contains(material))
+                    if (fixedMaterials.Contains(material))
                     {
                         continue;
                     }
@@ -166,18 +188,43 @@ public static class Loader
                     FixMaterial(material);
                 }
             }
+            foreach(var item in db.itemPrefabs)
+            {
+                foreach (var material in item.GetComponentsInChildren<MeshRenderer>().SelectMany(x => x.sharedMaterials))
+                {
+                    if (fixedMaterials.Contains(material))
+                    {
+                        continue;
+                    }
+
+                    FixMaterial(material);
+                }
+                foreach (var material in item.GetComponent<Item_Object>().itemData.handItemAsset.GetComponentsInChildren<SpriteRenderer>().SelectMany(x => x.sharedMaterials))
+                {
+                    if (fixedMaterials.Contains(material))
+                    {
+                        continue;
+                    }
+
+                    FixMaterial(material);
+                }
+
+                var outlineMaterial = item.GetComponent<Item_Object>().itemData.handItemAsset.GetComponent<FX_SpriteOutline>().outlineMaterial;
+                FixMaterial(outlineMaterial);
+            }
         }
 
         // Reassign Spawn Table Entries
-        if(info.Fixes.FixSpawnTables) {
+        if (info.Fixes.FixSpawnTables)
+        {
             GameObject ReassignPrefab(GameObject prefab)
             {
                 var newPrefab = CL_AssetManager.baseDatabase.entityPrefabs.First(x => x.name == prefab.name);
-                if(newPrefab == null)
+                if (newPrefab == null)
                 {
                     newPrefab = CL_AssetManager.baseDatabase.denizenPrefabs.First(x => x.name == prefab.name);
                 }
-                if(newPrefab == null)
+                if (newPrefab == null)
                 {
                     return prefab;
                 }
@@ -187,7 +234,7 @@ public static class Loader
             var fixedSpawnTables = new HashSet<SpawnTable>();
             void FixSpawnTable(SpawnTable table)
             {
-                foreach(var entry in table.spawnList)
+                foreach (var entry in table.spawnList)
                 {
                     entry.prefabs = entry.prefabs.Select(ReassignPrefab).ToList();
                 }
@@ -195,18 +242,20 @@ public static class Loader
                 fixedSpawnTables.Add(table);
             }
 
-            foreach(var level in db.levelAssets)
+            foreach (var level in db.levelAssets)
             {
-                foreach(var triggerSpawner in level.level.GetComponentsInChildren<UT_TriggerSpawner>())
+                foreach (var triggerSpawner in level.level.GetComponentsInChildren<UT_TriggerSpawner>())
                 {
                     var table = triggerSpawner.spawnTable;
-                    if(!fixedSpawnTables.Contains(table))
+                    if (!fixedSpawnTables.Contains(table))
                     {
                         FixSpawnTable(table);
                     }
                 }
             }
         }
+
+        if (IsFinishedLoading) FinishedLoading.Invoke();
     }
 }
 
@@ -214,7 +263,9 @@ public static class Loader
 public sealed partial class LoadInfo
 {
     public BundleInfo[] Bundles {get; set;} = [];
-    public GamemodeInfo[] Gamemodes {get; set;} = [];
+    public GamemodeInfo[] Gamemodes { get; set; } = [];
+    public TrinketInfo[] Trinkets { get; set; } = [];
+    public LocalizationInfo[] Localizations {get; set;} = [];
 }
 [Serializable]
 public sealed partial class BundleInfo
@@ -226,7 +277,17 @@ public sealed partial class BundleInfo
 [Serializable]
 public sealed partial class GamemodeInfo
 {
-    public string Id {get; set;} = "";
+    public string Id { get; set; } = "";
+}
+[Serializable]
+public sealed partial class TrinketInfo
+{
+    public string Id { get; set; } = "";
+}
+[Serializable]
+public sealed partial class LocalizationInfo
+{
+    public string FolderName {get; set;} = "";
 }
 [Serializable]
 public sealed partial class FixesInfo

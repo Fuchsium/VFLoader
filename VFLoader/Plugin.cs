@@ -27,7 +27,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     private void HandleActiveSceneChanged(Scene arg0, Scene arg1)
     {
-        if(arg1.name != "Main-Menu" || !Loader.FinishedLoading)
+        if(arg1.name != "Main-Menu" || !Loader.IsFinishedLoading)
         {
             return;
         }
@@ -86,7 +86,7 @@ public sealed class Plugin : BaseUnityPlugin
 
         if(SceneManager.GetActiveScene().name == "Main-Menu")
         {
-            yield return new WaitUntil(() => Loader.FinishedLoading);
+            yield return new WaitUntil(() => Loader.IsFinishedLoading);
             InjectMainMenu();
         }
     }
