@@ -41,14 +41,15 @@ public static class Loader
         ShdrSoftEffect = Shader.Find("Dark Machine/SHDR_SoftEffect");
 
         var root = BepInEx.Paths.PluginPath;
-        foreach(var file in Directory.EnumerateFiles(root, "vfloader.json", SearchOption.AllDirectories))
+        foreach (var file in Directory.EnumerateFiles(root, "vfloader.json", SearchOption.AllDirectories))
         {
             Plugin.Log.LogInfo($"Loading content from {file}");
             try
             {
                 var loadInfo = JsonConvert.DeserializeObject<LoadInfo>(File.ReadAllText(file));
                 Load(loadInfo, Path.GetDirectoryName(file));
-            } catch(Exception e)
+            }
+            catch (Exception e)
             {
                 Plugin.Log.LogError($"Failed to load: {e}");
             }
@@ -92,13 +93,13 @@ public static class Loader
         foreach(var bundle in info.Bundles)
         {
             Plugin.Log.LogInfo($" - Bundle: {bundle.FileName} with DB: {bundle.DatabaseAssetName}");
-            obj.StartCoroutine(LoadBundleAsync(bundle, cwd));
+            obj.StartCoroutine(LoadBundleAsync(bundle, cwd, info));
         }
         foreach (var gamemode in info.Gamemodes)
         {
             Plugin.Log.LogInfo($" - Gamemode: {gamemode.Id}");
         }
-        foreach(var localization in info.Localizations)
+        foreach (var localization in info.Localizations)
         {
             Plugin.Log.LogInfo($" - Localization: {localization.FolderName}");
             LocalizationLoader.AddLocalization(Path.Combine(cwd, localization.FolderName));
@@ -107,7 +108,7 @@ public static class Loader
         LoadedContent.Add(info);
     }
     
-    private static IEnumerator LoadBundleAsync(BundleInfo info, string cwd)
+    private static IEnumerator LoadBundleAsync(BundleInfo info, string cwd, LoadInfo loadInfo)
     {
         var path = Path.Combine(cwd, info.FileName);
 
@@ -131,11 +132,19 @@ public static class Loader
         {
             Plugin.Log.LogError($"Bundle {info.FileName} does not contain a WKAssetDatabase asset with the name '{info.DatabaseAssetName}'. It does contain the following databases: [{string.Join(", ", (object[])dbs)}]");
             BundlesFailed++;
+            yield break;
         } else {
             CL_AssetManager.AddNewDatabase(db.id, db);
             BundlesLoaded++;
         }
         _databases.Add(db);
+
+        // Load trinkets from database
+        var trinketAssets = db.trinketAssets.Where(x => loadInfo.Trinkets.Any(y => y.AssetName == x.name));
+        foreach (var trinketAsset in trinketAssets)
+        {
+            TrinketInjector.AddTrinket(trinketAsset);
+        }
 
         // -- FIXES --
 
@@ -255,7 +264,11 @@ public static class Loader
             }
         }
 
-        if (IsFinishedLoading) FinishedLoading.Invoke();
+        if (IsFinishedLoading) 
+        {
+            FinishedLoading.Invoke(); 
+            TrinketInjector.InjectTrinkets();
+        }
     }
 }
 
@@ -282,7 +295,7 @@ public sealed partial class GamemodeInfo
 [Serializable]
 public sealed partial class TrinketInfo
 {
-    public string Id { get; set; } = "";
+    public string AssetName { get; set; } = "";
 }
 [Serializable]
 public sealed partial class LocalizationInfo
