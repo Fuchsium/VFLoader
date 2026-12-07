@@ -6,15 +6,15 @@ namespace VFLoader;
 
 public static class LocalizationLoader
 {
-    public static List<string> LocalizationPaths = [];
+    private readonly static List<string> _localizationPaths = [];
     public static void AddLocalization(string localizationsPath)
     {
-        LocalizationPaths.Add(localizationsPath);
+        _localizationPaths.Add(localizationsPath);
     }
 
     public static void LoadLocalizations(string lang)
     {
-        foreach (var path in LocalizationPaths)
+        foreach (var path in _localizationPaths)
         {
             var root = Path.Combine(path, lang);
             foreach (var file in Directory.EnumerateFiles(root))
